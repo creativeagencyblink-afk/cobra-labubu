@@ -1,0 +1,139 @@
+<!doctype html><meta charset=utf-8><title>Cobra Labubu</title>
+<style>
+body{
+  margin:0;
+  background:url('https://i.imgur.com/1b46pKb.jpeg') center/cover no-repeat;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  height:100vh;
+  color:#fff;
+  font-family:sans-serif;
+}
+canvas{
+  image-rendering:pixelated;
+  background:rgba(0,0,0,0.6);
+  border:2px solid #222;
+  border-radius:8px;
+  z-index:2;
+}
+#stars{
+  position:fixed;
+  top:0;left:0;
+  width:100%;height:100%;
+  z-index:0;
+  pointer-events:none;
+}
+#btns{
+  margin-top:10px;
+  display:grid;
+  grid-template-columns:repeat(3,60px);
+  gap:5px;
+  justify-content:center;
+  z-index:3;
+}
+button{
+  background:#333;
+  color:#fff;
+  border:none;
+  border-radius:10px;
+  font-size:20px;
+  height:60px;width:60px;
+  box-shadow:0 0 6px rgba(0,0,0,0.4);
+}
+button:active{background:#666}
+</style>
+
+<canvas id="stars"></canvas>
+<canvas id="c" width="240" height="240"></canvas>
+<div id="btns">
+  <div></div><button id="up">⬆️</button><div></div>
+  <button id="left">⬅️</button><button id="down">⬇️</button><button id="right">➡️</button>
+</div>
+
+<script>
+// === STARS BACKGROUND ===
+let sc=document.getElementById('stars'),sx=sc.getContext('2d');
+sc.width=innerWidth;sc.height=innerHeight;
+let stars=[];
+for(let i=0;i<120;i++)stars.push({x:Math.random()*sc.width,y:Math.random()*sc.height,s:Math.random()*2+0.5,a:Math.random()});
+function drawStars(){
+  sx.clearRect(0,0,sc.width,sc.height);
+  for(let st of stars){
+    st.a+=0.02; if(st.a>Math.PI*2)st.a=0;
+    sx.fillStyle=`rgba(255,255,${200+55*Math.sin(st.a)},${0.3+0.3*Math.sin(st.a)})`;
+    sx.beginPath();
+    sx.arc(st.x,st.y,st.s,0,Math.PI*2);
+    sx.fill();
+  }
+  requestAnimationFrame(drawStars);
+}
+drawStars();
+
+// === SOUND GENERATOR ===
+function playTone(freq,dur=0.1,vol=0.2){
+  let a=new(AudioContext||webkitAudioContext)();
+  let o=a.createOscillator(),g=a.createGain();
+  o.type='square';o.frequency.value=freq;
+  o.connect(g);g.connect(a.destination);
+  g.gain.setValueAtTime(vol,a.currentTime);
+  o.start();
+  o.stop(a.currentTime+dur);
+}
+
+// === GAME ===
+let c=document.getElementById('c'),x=c.getContext('2d');
+const S=12,W=c.width/S,H=c.height/S;
+let dir={x:1,y:0},snake=[{x:4,y:8},{x:3,y:8},{x:2,y:8}],food=randPos(),alive=1,score=0,spd=100;
+
+function randPos(){return {x:Math.floor(Math.random()*W),y:Math.floor(Math.random()*H)}}
+function randFree(){let p;do{p=randPos();}while(snake.some(s=>s.x==p.x&&s.y==p.y));return p;}
+function reset(){snake=[{x:4,y:8},{x:3,y:8},{x:2,y:8}];dir={x:1,y:0};food=randPos();alive=1;score=0;spd=100;playTone(440,0.2,0.3)}
+function setDir(nx,ny){if(alive&&(nx!=-dir.x||ny!=-dir.y)){dir={x:nx,y:ny};playTone(600,0.05,0.15)}}
+function tick(){
+ if(!alive)return;
+ let head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+ head.x=(head.x+W)%W; head.y=(head.y+H)%H;
+ for(let s of snake)if(s.x==head.x&&s.y==head.y){alive=0;playTone(120,0.3,0.3);return}
+ snake.unshift(head);
+ if(head.x==food.x&&head.y==food.y){
+   score++;food=randFree();if(spd>30)spd-=3;
+   playTone(880,0.1,0.25);
+ }else snake.pop();
+}
+function draw(){
+ x.clearRect(0,0,c.width,c.height);
+ x.fillStyle='rgba(0,0,0,0.5)';x.fillRect(0,0,c.width,c.height);
+ x.fillStyle='#ff3';x.fillRect(food.x*S,food.y*S,S,S);
+ x.fillStyle='#4cf';for(let s of snake)x.fillRect(s.x*S+1,s.y*S+1,S-2,S-2);
+ x.fillStyle='#fff';x.font='12px monospace';x.fillText('Score:'+score,6,14);
+ if(!alive){
+   x.fillStyle='rgba(0,0,0,.7)';
+   x.fillRect(0,100,240,40);
+   x.fillStyle='#fff';
+   x.fillText('Morreste - toca para reiniciar',10,125);
+ }
+}
+let last=0;
+function loop(t){if(t-last>spd){last=t;tick();}draw();requestAnimationFrame(loop);}loop(0);
+
+addEventListener('keydown',e=>{
+ let k=e.key;
+ if(k=='ArrowUp'||k=='w')setDir(0,-1);
+ if(k=='ArrowDown'||k=='s')setDir(0,1);
+ if(k=='ArrowLeft'||k=='a')setDir(-1,0);
+ if(k=='ArrowRight'||k=='d')setDir(1,0);
+ if(k=='r'&&!alive)reset();
+});
+['up','down','left','right'].forEach(id=>{
+ document.getElementById(id).onclick=()=>{
+   if(id=='up')setDir(0,-1);
+   if(id=='down')setDir(0,1);
+   if(id=='left')setDir(-1,0);
+   if(id=='right')setDir(1,0);
+ };
+});
+c.addEventListener('click',()=>{if(!alive)reset();});
+</script>
